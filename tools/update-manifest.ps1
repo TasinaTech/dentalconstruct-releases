@@ -87,7 +87,7 @@ param(
     # The public repository the release files are attached to.
     [Parameter(ParameterSetName = 'Create')]
     [ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')]
-    [string]$ReleasesRepo = 'SMEdevelop/dentalconstruct-releases',
+    [string]$ReleasesRepo = 'TasinaTech/dentalconstruct-releases',
 
     [Parameter(ParameterSetName = 'Refresh', Mandatory = $true)]
     [Parameter(ParameterSetName = 'Verify', Mandatory = $true)]
@@ -200,9 +200,38 @@ function Import-PublicKey([string]$Hex) {
 function Import-PrivateKey([string]$Base64) {
     try {
         $bytes = [Convert]::FromBase64String($Base64.Trim())
-        $Cng::Import($bytes, $KeyFormat::Pkcs8PrivateBlob)
+        $key = $Cng::Import($bytes, $KeyFormat::Pkcs8PrivateBlob)
     } catch {
         throw 'UPDATE_SIGNING_KEY is not a PKCS#8 private key in base64.'
+    }
+    if ($key.Algorithm -eq [System.Security.Cryptography.CngAlgorithm]::ECDsaP256) { return $key }
+    # A P-256 key saved by another tool (OpenSSL, .NET) is labelled only as
+    # an EC key, and Windows imports it as ECDH_P256, which cannot sign and
+    # does not let its private half be exported. Read its numbers with .NET
+    # (PowerShell 7) and rebuild it as an ECDSA P-256 key.
+    $key.Dispose()
+    if (-not ([System.Security.Cryptography.ECDsa].GetMethod('ImportPkcs8PrivateKey'))) {
+        throw 'UPDATE_SIGNING_KEY is a generic EC key; run this script with PowerShell 7 to use it.'
+    }
+    $ec = [System.Security.Cryptography.ECDsa]::Create()
+    $blob = New-Object byte[] 104
+    try {
+        $read = 0
+        $ec.ImportPkcs8PrivateKey([byte[]]$bytes, [ref]$read)
+        $p = $ec.ExportParameters($true)
+        if ($p.Curve.Oid.Value -ne '1.2.840.10045.3.1.7' -or $p.D.Length -ne 32) {
+            throw 'The key is not an ECDSA P-256 key.'
+        }
+        # BCRYPT_ECCKEY_BLOB: magic ECS2 (ECDSA P-256 private), 32, X, Y, D.
+        [BitConverter]::GetBytes([uint32]0x32534345).CopyTo($blob, 0)
+        [BitConverter]::GetBytes([uint32]32).CopyTo($blob, 4)
+        $p.Q.X.CopyTo($blob, 8); $p.Q.Y.CopyTo($blob, 40); $p.D.CopyTo($blob, 72)
+        [Array]::Clear($p.D, 0, $p.D.Length)
+        $Cng::Import($blob, $KeyFormat::EccPrivateBlob)
+    } finally {
+        [Array]::Clear($blob, 0, $blob.Length)
+        [Array]::Clear($bytes, 0, $bytes.Length)
+        $ec.Dispose()
     }
 }
 
@@ -397,7 +426,7 @@ function Invoke-SelfTest {
         $other = New-SigningKey
         $keys = @{ 'test-1' = (Get-PublicHex $key) }
         $now = [datetime]::new(2026, 12, 17, 10, 0, 0, [DateTimeKind]::Utc)
-        $repo = 'SMEdevelop/dentalconstruct-releases'
+        $repo = 'TasinaTech/dentalconstruct-releases'
 
         $dist = Join-Path $root 'dist'
         New-Item -ItemType Directory -Path $dist | Out-Null
@@ -420,7 +449,7 @@ function Invoke-SelfTest {
             $port = @($p.files) | Where-Object kind -eq 'portable'
             if ($inst.size -ne 5) { throw "installer size $($inst.size)" }
             if ($inst.sha256 -ne (Get-Sha256Hex ([byte[]](77, 90, 1, 2, 3)))) { throw 'installer hash' }
-            if ($inst.url -ne 'https://github.com/SMEdevelop/dentalconstruct-releases/releases/download/v1.2.3/DentalConstruct-Setup-1.2.3.exe') { throw "url $($inst.url)" }
+            if ($inst.url -ne 'https://github.com/TasinaTech/dentalconstruct-releases/releases/download/v1.2.3/DentalConstruct-Setup-1.2.3.exe') { throw "url $($inst.url)" }
             if ($port.name -ne 'DentalConstruct-1.2.3-windows-x64.zip') { throw "zip $($port.name)" }
             if ($p.expires -ne '2027-01-16T10:00:00Z' -or $p.published -ne '2026-12-17T10:00:00Z') { throw "dates $($p.published) $($p.expires)" }
         }

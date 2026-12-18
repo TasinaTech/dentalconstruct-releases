@@ -3,7 +3,7 @@
 Installers for DentalConstruct, the CBCT viewer and planning program from
 Tasina Technologies, LLC.
 
-**Download the newest version:** [Releases](https://github.com/SMEdevelop/dentalconstruct-releases/releases/latest).
+**Download the newest version:** [Releases](https://github.com/TasinaTech/dentalconstruct-releases/releases/latest).
 Take `DentalConstruct-Setup-<version>.exe` (the installer). The
 `-windows-x64.zip` is a portable copy that runs without installing.
 

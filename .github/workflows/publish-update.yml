@@ -1,12 +1,13 @@
 # Puts a release on an update channel. Run by hand from the Actions tab once
 # the release's files are uploaded to a release here (tag v<version>) and
-# its notes are written.
+# its notes are written above a "---" line.
 #
 # Signs the update manifest for the chosen channel and puts it on this
 # repository's GitHub Pages site, where every copy of DentalConstruct looks
 # for updates. Promoting a beta to stable is the same run with channel
 # "stable"; a staged rollout is the same run again with a higher
-# percentage. See docs/update-channel.md in the DentalConstruct source.
+# percentage. The same job is used, unchanged but for the names, by all
+# three TasinaTech releases repositories.
 #
 # Needs, under Settings -> Secrets and variables -> Actions:
 #   secret    UPDATE_SIGNING_KEY       the manifest signing key (PKCS#8, base64)
@@ -77,16 +78,18 @@ jobs:
           if ($rel.isDraft) { throw "Release $tag is still a draft. Publish it first." }
           gh release download $tag --dir dist --pattern "DentalConstruct-Setup-$env:VERSION.exe" --pattern "DentalConstruct-$env:VERSION-windows-x64.zip"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if (-not (Test-Path "dist/DentalConstruct-Setup-$env:VERSION.exe")) { throw "Release $tag has no DentalConstruct-Setup-$env:VERSION.exe." }
+          foreach ($f in "DentalConstruct-Setup-$env:VERSION.exe", "DentalConstruct-$env:VERSION-windows-x64.zip") {
+            if (-not (Test-Path "dist/$f")) { throw "Release $tag has no $f." }
+          }
           # The notes are the release text above its first "---" line.
           $notes = ($rel.body -split '(?m)^---\s*$')[0].Trim()
           if (-not $notes) { throw "Release $tag has no notes. Write them in the release first." }
           Set-Content notes.txt $notes -Encoding utf8NoBOM
 
-      # DentalConstruct installs only an installer validly signed, with a
+      # DentalConstruct installs only an update validly signed, with a
       # timestamp, by the same publisher as itself: publishing anything else
       # would only show every customer an error.
-      - name: Check the signature
+      - name: Check the signatures
         shell: pwsh
         run: |
           $sig = Get-AuthenticodeSignature -LiteralPath "dist/DentalConstruct-Setup-$env:VERSION.exe"
@@ -104,7 +107,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       # Will the copies already out there accept it? They compare the
-      # installer's publisher with their own, which is the publisher of the
+      # update's publisher with their own, which is the publisher of the
       # installer they came from.
       - name: Check the copies in the field accept it
         shell: pwsh
@@ -151,4 +154,4 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           git -C pages push origin HEAD:gh-pages
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          "Published: https://smedevelop.github.io/dentalconstruct-releases/channels/$env:CHANNEL.json"
+          "Published: https://tasinatech.github.io/dentalconstruct-releases/channels/$env:CHANNEL.json"
