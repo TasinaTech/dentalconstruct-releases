@@ -29,6 +29,10 @@ on:
         description: Percent of automatic checks offered it (a manual check always is)
         required: true
         default: '100'
+      publisher_change:
+        description: The publisher changed on purpose - publish even though copies signed by the old one will refuse it (they install by hand once)
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # push the manifest to gh-pages
@@ -104,6 +108,8 @@ jobs:
       # installer they came from.
       - name: Check the copies in the field accept it
         shell: pwsh
+        env:
+          PUBLISHER_CHANGE: ${{ inputs.publisher_change }}
         run: |
           $new = (Get-Content subject.txt -Raw).Trim()
           foreach ($ch in 'stable', 'beta') {
@@ -115,7 +121,12 @@ jobs:
             gh release download "v$live" --dir $dir --pattern "DentalConstruct-Setup-$live.exe" --clobber
             if ($LASTEXITCODE) { throw "Could not fetch the installer of $live, the version on $ch." }
             $old = (Get-AuthenticodeSignature -LiteralPath "$dir/DentalConstruct-Setup-$live.exe").SignerCertificate.Subject
-            if ($old -cne $new) { throw "DentalConstruct $live (on $ch) accepts only updates signed as '$old', and this one is signed as '$new'." }
+            if ($old -cne $new) {
+              $why = "DentalConstruct $live (on $ch) accepts only updates signed as '$old', and this one is signed as '$new'."
+              if ($env:PUBLISHER_CHANGE -ne 'true') { throw $why }
+              "::warning::$why Published anyway (publisher_change): those copies need the new version installed by hand."
+              continue
+            }
             "$ch ($live) accepts it."
           }
 
