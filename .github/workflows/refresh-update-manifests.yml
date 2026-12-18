@@ -23,7 +23,7 @@ jobs:
     env:
       KEY_ID: ${{ vars.UPDATE_SIGNING_KEY_ID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Fetch the channels
         shell: pwsh

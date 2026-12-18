@@ -51,7 +51,7 @@ jobs:
       KEY_ID: ${{ vars.UPDATE_SIGNING_KEY_ID }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Check the inputs and settings
         shell: pwsh
