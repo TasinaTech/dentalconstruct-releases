@@ -7,7 +7,7 @@ Tasina Technologies, LLC.
 Take `DentalConstruct-Setup-<version>.exe` (the installer). The
 `-windows-x64.zip` is a portable copy that runs without installing.
 
-DentalConstruct needs a licence key. Support: support@tasina.tech,
+DentalConstruct needs a license key. Support: support@tasina.tech,
 https://tasina.tech.
 
 ## What else is here
